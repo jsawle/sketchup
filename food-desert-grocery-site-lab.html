@@ -1,7 +1,7 @@
 <!doctype html>
 <!--
   Food Deserts: Grocery Store Design Challenge
-  Version 0.9.13-lab (2026-11-23)  LAB COPY: try changes here before they go into food-desert-grocery-site.html
+  Version 0.9.14-lab (2026-12-04)  LAB COPY: try changes here before they go into food-desert-grocery-site.html
 
   Model versions (bump when a model's maths or data handling changes)
     Food desert test          1.0.0   poverty % and straight-line distance to nearest supermarket, per census tract
@@ -11,6 +11,9 @@
     Minimum plot rule         1.0.0   3 x store floor area
 
   Changelog
+  0.9.14 2026-12-04  Fix: "Try my store here" / "Move my store here" in a neighborhood pop-up now puts the store where
+                     the student clicked on the map. Before, it went to the middle of the neighborhood. (The "Try my
+                     store here" button under a food desert's Details still uses the middle of that food desert.)
   0.9.13 2026-11-23  Splash wording: "many families don't have access to a car to get there".
   0.9.12 2026-11-23  Links to the printable one-page steps (food-desert-handout.html): splash screen and a Steps button
                      in the panel header, both opening in a new tab. Released to production as 0.9.12.
@@ -54,7 +57,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
-<meta name="version" content="0.9.13-lab" />
+<meta name="version" content="0.9.14-lab" />
 <title>Food Deserts: Grocery Store Design Challenge (Lab)</title>
 <!-- ArcGIS Maps SDK for JavaScript 5.1 (components + core, single entry point). No API key needed: all layers are public. -->
 <script type="module" src="https://js.arcgis.com/5.1/"></script>
@@ -426,7 +429,7 @@
 // ---------------------------------------------------------------------------
 // Configuration
 // ---------------------------------------------------------------------------
-const APP_VERSION = "0.9.13-lab";
+const APP_VERSION = "0.9.14-lab";
 const IS_CHROMEBOOK = /\bCrOS\b/.test(navigator.userAgent);   // Chromebooks get the Google Doc button first   // keep in step with the changelog at the top of this file
 const MODELS = {               // bump a model's version whenever its maths or data handling changes
   desertTest:   { name: "Food desert test",         v: "1.0.0", what: "Poverty rate and straight-line distance from each neighborhood's center to the nearest supermarket" },
@@ -867,10 +870,13 @@ function tractPopup({ graphic }) {
   const btn = document.createElement("button");
   btn.textContent = state.store.placed ? "🏪 Move my store here" : "🏪 Try my store here";
   btn.style.cssText = `background:${C.store};border:0;color:#fff;padding:6px 10px;border-radius:6px;cursor:pointer;font:inherit`;
+  const clicked = state.lastClick;   // where the student clicked to open this pop-up
   btn.addEventListener("click", () => {
     const t = state.tracts.find((x) => x.oid === a.OBJECTID);
     view.closePopup?.(); if (view.popup) view.popup.visible = false;
-    dropStoreAt(t.cx, t.cy, true);
+    // Put the store where the student clicked; the middle of the neighborhood if the click is not inside it (e.g. opened another way).
+    if (clicked && pointInRings(clicked.x, clicked.y, t.rings)) dropStoreAt(clicked.x, clicked.y, true);
+    else dropStoreAt(t.cx, t.cy, true);
   });
   div.appendChild(btn);
   return div;
@@ -1329,6 +1335,7 @@ view.on("pointer-move", (e) => {
   }
 });
 view.on("click", (e) => {
+  { const mp = groundPoint(e.x, e.y) || e.mapPoint; state.lastClick = mp ? { x: mp.longitude, y: mp.latitude } : null; }
   if (state.carrying) { e.stopPropagation(); const mp = groundPoint(e.x, e.y) || e.mapPoint; if (mp) dropStoreAt(mp.longitude, mp.latitude); return; }
   if (state.measure) { e.stopPropagation(); if (e.mapPoint) addMeasurePoint(e.mapPoint); return; }
   if (!state.store.placed) return;
